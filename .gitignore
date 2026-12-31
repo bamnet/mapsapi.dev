@@ -1,9 +1,13 @@
-
 .cache/
 coverage/
-dist/*
+dist/
 node_modules/
 *.log
+
+# Local environment files (keep .env.example committed)
+.env
+.env.local
+.env.*.local
 
 # OS generated files
 .DS_Store
