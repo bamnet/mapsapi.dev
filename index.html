@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Maps API Key | mapsapi.dev</title>
+    <meta
+      name="description"
+      content="A 100% client-side tool to quickly find your Google Maps API keys across your Google Cloud projects."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body
+    class="min-h-screen bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100"
+  >
+    <div class="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-8 sm:px-6">
+      <header
+        class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-800"
+      >
+        <div class="flex items-center gap-3">
+          <img
+            src="/favicon.svg"
+            alt=""
+            width="32"
+            height="32"
+            class="h-8 w-8 rounded-lg"
+          />
+          <div>
+            <h1 class="text-xl font-semibold tracking-tight">mapsapi.dev</h1>
+            <p class="text-xs text-slate-600 dark:text-slate-400">
+              Client-side Google Maps API key finder
+            </p>
+          </div>
+        </div>
+        <button
+          id="auth-button"
+          type="button"
+          class="cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Sign In
+        </button>
+      </header>
+
+      <main id="app-main" class="flex-1 py-10"></main>
+
+      <footer
+        class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400"
+      >
+        <nav class="flex items-center gap-4" aria-label="Footer navigation">
+          <a
+            href="/privacy.html"
+            class="underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-slate-100"
+          >
+            Privacy
+          </a>
+          <a
+            href="https://github.com/bamnet/mapsapi.dev"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-slate-100"
+          >
+            Source on GitHub
+          </a>
+        </nav>
+        <div class="flex items-center gap-3">
+          <span id="build-info"></span>
+          <a
+            href="/build-manifest.json"
+            class="underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-slate-100"
+          >
+            Build manifest
+          </a>
+        </div>
+      </footer>
+    </div>
+
+    <dialog
+      id="consent-dialog"
+      aria-labelledby="consent-dialog-title"
+      class="m-auto w-11/12 max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+    >
+      <h2 id="consent-dialog-title" class="text-xl font-semibold">
+        Before you sign in
+      </h2>
+      <div
+        class="mt-3 space-y-2.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300"
+      >
+        <p>
+          The next popup will ask Google for
+          <strong class="font-medium text-slate-900 dark:text-slate-100"
+            >read-only</strong
+          >
+          permission to view your Google Cloud Platform projects, enabled Maps
+          APIs, and API keys.
+        </p>
+        <p>
+          <strong class="font-medium text-slate-900 dark:text-slate-100"
+            >Nothing leaves your browser.</strong
+          >
+          Your OAuth token is kept strictly in memory (never written to storage)
+          and revoked when you sign out. All API calls go straight from your
+          browser to Google Cloud APIs.
+        </p>
+      </div>
+      <div class="mt-6 flex justify-end gap-3">
+        <button
+          id="consent-cancel"
+          type="button"
+          class="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          Cancel
+        </button>
+        <button
+          id="consent-continue"
+          type="button"
+          class="cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+        >
+          Continue to Google
+        </button>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/index.ts"></script>
+  </body>
+</html>

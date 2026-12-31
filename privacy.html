@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy | mapsapi.dev</title>
+    <meta
+      name="description"
+      content="Privacy policy for mapsapi.dev — your Google Cloud data stays strictly in your browser."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/styles/privacy.css" />
+  </head>
+  <body
+    class="min-h-screen bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100"
+  >
+    <main class="mx-auto max-w-2xl px-4 py-12 sm:px-6">
+      <a
+        href="/"
+        class="inline-flex items-center gap-1 text-sm font-medium text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+      >
+        ← Back to mapsapi.dev
+      </a>
+
+      <article class="mt-6 space-y-5 leading-relaxed">
+        <h1 class="text-3xl font-semibold tracking-tight">Privacy</h1>
+
+        <p
+          class="rounded-xl border border-slate-200 bg-white p-4 text-sm italic text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+        >
+          tl;dr: We collect the smallest amount of information possible. The
+          sensitive stuff stays locally in your browser.
+        </p>
+
+        <p class="text-slate-700 dark:text-slate-300">
+          This site is a static, client-side web application with zero runtime
+          npm dependencies and zero server-side backend. When you load the page,
+          our static hosting provider receives the standard HTTP request
+          metadata sent by your browser (such as your IP address and User-Agent)
+          to serve the files and produce aggregated traffic reports.
+        </p>
+
+        <p class="text-slate-700 dark:text-slate-300">
+          We do not collect, transmit, or store any information about your
+          Google Cloud projects, enabled APIs, API keys, or OAuth tokens.
+          <strong class="font-medium text-slate-900 dark:text-slate-100">
+            Your OAuth token is held strictly in browser memory and revoked when
+            you sign out.
+          </strong>
+          Every Google Cloud API call is sent directly from your browser to
+          Google.
+        </p>
+
+        <p class="text-slate-700 dark:text-slate-300">
+          We do not use third-party analytics, advertising, or tracking scripts.
+          This privacy page loads zero JavaScript.
+        </p>
+
+        <p class="text-slate-700 dark:text-slate-300">
+          To help protect your browser session, we enforce a strict Content
+          Security Policy (CSP), publish Subresource Integrity (SRI) hashes on
+          built assets, and generate a deterministic
+          <a
+            href="/build-manifest.json"
+            class="text-blue-600 underline underline-offset-2 hover:text-blue-700 dark:text-blue-400"
+            >build manifest</a
+          >
+          and GitHub Artifact Attestations so you can audit the code and verify
+          what is deployed. Use of this website is still at your own risk and
+          should only be done from a secure browser environment.
+        </p>
+
+        <p class="text-slate-700 dark:text-slate-300">
+          If you have any questions, please contact us at
+          <a
+            href="mailto:privacy@mapsapi.dev"
+            class="text-blue-600 underline underline-offset-2 hover:text-blue-700 dark:text-blue-400"
+            >privacy@mapsapi.dev</a
+          >.
+        </p>
+      </article>
+    </main>
+  </body>
+</html>
