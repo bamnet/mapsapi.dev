@@ -6,12 +6,17 @@ import {
   CloudClient,
   type ApiKeyInfo,
   type CloudProject,
-  type KeyRestrictionType,
   type ScanProgress,
   type ScanResult,
 } from './cloud';
 import { clearElement, el } from './dom';
-import { getMapsApiLabel } from './maps-apis';
+
+const PLACEHOLDER_KEY = 'AIzaSyExampleKey00000000000000000000000';
+const PLACEHOLDER_SITE = 'http://localhost:8080/*';
+const PLACEHOLDER_PROJECT = 'Unknown';
+
+const UNDERLINE_CLASS =
+  'underline decoration-gray-200 decoration-2 dark:decoration-gray-700';
 
 const CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
 const authClient = new GoogleAuthClient(CLIENT_ID);
@@ -21,7 +26,7 @@ type AppState =
   | { status: 'signed-out' }
   | { status: 'signing-in' }
   | { status: 'scanning'; progress: ScanProgress }
-  | { status: 'error'; message: string; retryable: boolean }
+  | { status: 'error'; message: string }
   | {
       status: 'loaded';
       scan: ScanResult;
@@ -43,40 +48,19 @@ function requireElement<T extends HTMLElement>(id: string): T {
 }
 
 const mainEl = requireElement<HTMLElement>('app-main');
+const statusBannerEl = requireElement<HTMLDivElement>('status-banner');
 const authButton = requireElement<HTMLButtonElement>('auth-button');
 const consentDialog = requireElement<HTMLDialogElement>('consent-dialog');
 const consentContinue = requireElement<HTMLButtonElement>('consent-continue');
 const consentCancel = requireElement<HTMLButtonElement>('consent-cancel');
 const buildInfoEl = requireElement<HTMLSpanElement>('build-info');
 
-function formatRestrictionLabel(type: KeyRestrictionType): string {
-  switch (type) {
-    case 'browser':
-      return 'HTTP referrers';
-    case 'server':
-      return 'IP addresses';
-    case 'android':
-      return 'Android apps';
-    case 'ios':
-      return 'iOS apps';
-    case 'unrestricted':
-      return 'Unrestricted';
-  }
-}
-
-function restrictionBadgeClasses(type: KeyRestrictionType): string {
-  if (type === 'unrestricted') {
-    return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200';
-  }
-  return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200';
-}
-
 function formatProgressText(progress: ScanProgress): string {
   switch (progress.stage) {
     case 'projects':
-      return 'Listing active Google Cloud projects…';
+      return 'Listing active projects…';
     case 'services':
-      return `Checking enabled Maps APIs… (${progress.completed}/${progress.total})`;
+      return `Checking Maps APIs… (${progress.completed}/${progress.total})`;
     case 'keys':
       return `Loading API keys… (${progress.completed}/${progress.total})`;
   }
@@ -86,23 +70,28 @@ function renderBuildInfo(): void {
   clearElement(buildInfoEl);
   const sha = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : 'dev';
   if (/^[0-9a-f]{40}$/i.test(sha)) {
-    const shortSha = sha.slice(0, 7);
     buildInfoEl.append(
-      'Build ',
       el(
         'a',
         {
           href: `https://github.com/bamnet/mapsapi.dev/commit/${sha}`,
           target: '_blank',
-          className:
-            'font-mono underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-slate-100',
+          className: 'font-mono hover:underline',
         },
-        shortSha
+        sha.slice(0, 7)
       )
     );
   } else {
-    buildInfoEl.append(`Build ${sha}`);
+    buildInfoEl.append(sha);
   }
+  buildInfoEl.append(
+    ' · ',
+    el(
+      'a',
+      { href: '/build-manifest.json', className: 'hover:underline' },
+      'manifest'
+    )
+  );
 }
 
 function setState(next: AppState): void {
@@ -110,20 +99,33 @@ function setState(next: AppState): void {
   render();
 }
 
-function renderCopyButton(keyString: string): HTMLButtonElement {
-  const button = el(
-    'button',
+function renderKeyBox(keyText: string, copyValue?: string | null): HTMLElement {
+  const box = el(
+    'div',
     {
-      type: 'button',
       className:
-        'shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
-      onClick: () => {
-        void copyKeyString(keyString, button);
-      },
+        'mt-4 flex items-center justify-center gap-2 rounded-md border border-gray-300 p-2 dark:border-gray-700',
     },
-    'Copy'
+    el('code', { id: 'key', className: 'break-all' }, keyText)
   );
-  return button;
+
+  if (copyValue) {
+    const copyButton = el(
+      'button',
+      {
+        type: 'button',
+        className:
+          'shrink-0 cursor-pointer text-xs text-gray-500 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-gray-400 dark:hover:text-gray-100',
+        onClick: () => {
+          void copyKeyString(copyValue, copyButton);
+        },
+      },
+      'Copy'
+    );
+    box.append(copyButton);
+  }
+
+  return box;
 }
 
 async function copyKeyString(
@@ -137,176 +139,87 @@ async function copyKeyString(
       button.textContent = 'Copy';
     }, 2000);
   } catch {
-    button.textContent = 'Copy failed';
+    button.textContent = 'Failed';
     window.setTimeout(() => {
       button.textContent = 'Copy';
     }, 2000);
   }
 }
 
-function renderMissingConfig(): HTMLElement {
-  return el(
-    'section',
-    {
-      className:
-        'rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100',
-    },
-    el('h2', { className: 'text-lg font-semibold' }, 'Configuration required'),
-    el(
-      'p',
-      { className: 'mt-2 text-sm leading-relaxed' },
-      'Set ',
-      el(
-        'code',
-        { className: 'font-mono font-semibold' },
-        'VITE_GOOGLE_CLIENT_ID'
-      ),
-      ' in a local ',
-      el('code', { className: 'font-mono font-semibold' }, '.env.local'),
-      ' file (see ',
-      el('code', { className: 'font-mono font-semibold' }, '.env.example'),
-      ') with an OAuth 2.0 Web Application Client ID from Google Cloud Console.'
-    )
-  );
-}
+function renderSiteNode(sites: readonly string[]): HTMLElement {
+  const siteEl = el('div', {
+    id: 'site',
+    className: `mt-0 inline-block px-0.5 text-left align-top ${UNDERLINE_CLASS}`,
+  });
 
-function renderSignedOut(): HTMLElement {
-  return el(
-    'section',
-    {
-      className:
-        'rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900',
-    },
-    el(
-      'h2',
-      { className: 'text-2xl font-semibold tracking-tight' },
-      'Find your Google Maps API key fast'
-    ),
-    el(
-      'p',
-      {
-        className:
-          'mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-300',
-      },
-      'Sign in with Google to scan your active Cloud projects for enabled Maps Platform APIs and view their API keys and restrictions. Everything runs directly in your browser — no backend, no storage, read-only access.'
-    ),
-    el(
-      'div',
-      { className: 'mt-6 flex flex-wrap justify-center gap-3' },
-      el(
-        'button',
-        {
-          type: 'button',
-          className:
-            'cursor-pointer rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600',
-          onClick: () => openConsentDialog(),
-        },
-        'Sign In with Google'
-      ),
-      el(
-        'a',
-        {
-          href: 'https://github.com/bamnet/mapsapi.dev',
-          target: '_blank',
-          className:
-            'rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800',
-        },
-        'Audit the code'
-      )
-    ),
-    el(
-      'p',
-      { className: 'mt-6 text-xs text-slate-500 dark:text-slate-400' },
-      'Uses the ',
-      el('code', { className: 'font-mono' }, 'cloud-platform.read-only'),
-      ' scope. See ',
-      el(
-        'a',
-        {
-          href: '/privacy.html',
-          className:
-            'underline underline-offset-2 hover:text-slate-900 dark:hover:text-slate-200',
-        },
-        'Privacy'
-      ),
-      ' for details.'
-    )
-  );
-}
-
-function renderLoading(message: string): HTMLElement {
-  return el(
-    'section',
-    {
-      role: 'status',
-      'aria-live': 'polite',
-      className:
-        'rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900',
-    },
-    el(
-      'p',
-      { className: 'text-sm font-medium text-slate-700 dark:text-slate-200' },
-      message
-    )
-  );
-}
-
-function renderError(message: string, retryable: boolean): HTMLElement {
-  return el(
-    'section',
-    {
-      role: 'alert',
-      className:
-        'rounded-2xl border border-red-200 bg-red-50 p-6 text-red-950 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-100',
-    },
-    el('h2', { className: 'text-base font-semibold' }, 'Something went wrong'),
-    el('p', { className: 'mt-1.5 text-sm leading-relaxed' }, message),
-    retryable
-      ? el(
-          'div',
-          { className: 'mt-4' },
-          el(
-            'button',
-            {
-              type: 'button',
-              className:
-                'cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600',
-              onClick: () => {
-                if (authClient.isSignedIn()) {
-                  void runScan();
-                } else {
-                  openConsentDialog();
-                }
-              },
-            },
-            'Try again'
-          )
-        )
-      : null
-  );
-}
-
-function renderRestrictionList(key: ApiKeyInfo): HTMLElement {
-  if (key.restrictions.length === 0) {
-    return el(
-      'p',
-      { className: 'text-sm text-amber-800 dark:text-amber-300' },
-      'No application restrictions configured — this key can be used from anywhere.'
-    );
+  if (sites.length === 0) {
+    siteEl.textContent = 'anywhere';
+    return siteEl;
   }
 
+  sites.forEach((site, index) => {
+    if (index > 0) {
+      siteEl.append(document.createElement('br'));
+    }
+    siteEl.append(document.createTextNode(site));
+  });
+
+  return siteEl;
+}
+
+function renderAuthDetails(
+  sites: readonly string[],
+  projectName: string
+): HTMLElement {
   return el(
-    'ul',
-    { className: 'space-y-1' },
-    ...key.restrictions.map((entry) =>
+    'div',
+    { className: 'mt-2 text-center md:text-lg' },
+    el(
+      'div',
+      { id: 'auth-details' },
+      el('div', { className: 'inline-block align-top' }, 'It can be used on'),
+      ' ',
+      renderSiteNode(sites),
+      ' ',
       el(
-        'li',
-        {
-          className:
-            'break-all rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-200',
-        },
-        entry
+        'div',
+        { className: 'inline-block align-top' },
+        'and comes from project ',
+        el(
+          'span',
+          {
+            id: 'projects',
+            className:
+              'mt-0 border-0 border-b-2 border-gray-200 px-0.5 dark:border-gray-700 md:text-lg',
+          },
+          projectName
+        ),
+        '.'
       )
+    )
+  );
+}
+
+function renderNoProjects(): HTMLElement {
+  return el(
+    'div',
+    { className: 'mt-2 text-center md:text-lg' },
+    el(
+      'div',
+      { id: 'no-projects' },
+      'You do not have access to any API Keys that work with Google Maps APIs.',
+      document.createElement('br'),
+      'Head to the ',
+      el(
+        'a',
+        {
+          href: 'https://console.cloud.google.com/google/maps-apis/start',
+          target: '_blank',
+          className: 'underline',
+        },
+        'Cloud Console'
+      ),
+      ' to create one.'
     )
   );
 }
@@ -318,13 +231,10 @@ function renderScanWarnings(scan: ScanResult): HTMLElement | null {
 
   return el(
     'details',
-    {
-      className:
-        'mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100',
-    },
+    { className: 'mt-4 text-sm text-gray-500 dark:text-gray-400' },
     el(
       'summary',
-      { className: 'cursor-pointer font-medium' },
+      { className: 'cursor-pointer' },
       `${scan.errors.length} project${scan.errors.length === 1 ? '' : 's'} could not be scanned`
     ),
     el(
@@ -337,225 +247,76 @@ function renderScanWarnings(scan: ScanResult): HTMLElement | null {
   );
 }
 
+function renderBanner(content: Array<Node | string>): HTMLElement {
+  return el(
+    'div',
+    {
+      className:
+        'mt-8 border border-red-100 bg-red-50 p-2 text-center dark:border-red-900/50 dark:bg-red-950/30 md:text-lg',
+    },
+    ...content
+  );
+}
+
+function renderHeroPlaceholder(): void {
+  mainEl.append(
+    el('div', undefined, 'Your Maps API Key is:'),
+    renderKeyBox(PLACEHOLDER_KEY),
+    renderAuthDetails([PLACEHOLDER_SITE], PLACEHOLDER_PROJECT)
+  );
+}
+
 function renderLoaded(
   scan: ScanResult,
   selectedKeyString: string | null,
   keyStringError: string | null
-): HTMLElement {
-  const wrapper = el('div', { className: 'space-y-4' });
+): void {
+  const project: CloudProject | undefined = scan.projects[0];
+  const primaryKey: ApiKeyInfo | undefined = project?.keys[0];
 
-  if (scan.projects.length === 0) {
-    wrapper.append(
-      el(
-        'section',
-        {
-          className:
-            'rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900',
-        },
-        el(
-          'h2',
-          { className: 'text-lg font-semibold' },
-          'No Maps-enabled projects found'
-        ),
-        el(
-          'p',
-          { className: 'mt-2 text-sm text-slate-600 dark:text-slate-300' },
-          `Scanned ${scan.totalScanned} active project${scan.totalScanned === 1 ? '' : 's'}, and none had Google Maps Platform APIs enabled.`
-        ),
-        el(
-          'a',
-          {
-            href: 'https://console.cloud.google.com/google/maps-apis/start',
-            target: '_blank',
-            className:
-              'mt-5 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700',
-          },
-          'Open Google Cloud Console'
-        )
-      )
-    );
+  mainEl.append(el('div', undefined, 'Your Maps API Key is:'));
+
+  if (!project || !primaryKey) {
+    mainEl.append(renderKeyBox('...'), renderNoProjects());
     const warnings = renderScanWarnings(scan);
     if (warnings) {
-      wrapper.append(warnings);
+      mainEl.append(warnings);
     }
-    return wrapper;
+    return;
   }
 
-  const project: CloudProject = scan.projects[0]!;
-  const consoleCredentialsUrl = `https://console.cloud.google.com/apis/credentials?project=${encodeURIComponent(project.projectId)}`;
-  const primaryKey = project.keys[0];
-
-  const card = el(
-    'section',
-    {
-      className:
-        'rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8',
-    },
-    el(
-      'div',
-      { className: 'flex flex-wrap items-start justify-between gap-3' },
-      el(
-        'div',
-        undefined,
-        el(
-          'p',
-          {
-            className:
-              'text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400',
-          },
-          'Project'
-        ),
-        el('h2', { className: 'mt-0.5 text-xl font-semibold' }, project.name),
-        el(
-          'p',
-          { className: 'font-mono text-xs text-slate-500 dark:text-slate-400' },
-          project.projectId
-        )
-      ),
-      el(
-        'a',
-        {
-          href: consoleCredentialsUrl,
-          target: '_blank',
-          className:
-            'rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800',
-        },
-        'Open in Cloud Console'
-      )
-    )
+  const keyDisplay = keyStringError
+    ? keyStringError
+    : (selectedKeyString ?? 'Loading…');
+  mainEl.append(
+    renderKeyBox(keyDisplay, selectedKeyString),
+    renderAuthDetails(primaryKey.restrictions, project.name)
   );
-
-  if (!primaryKey) {
-    card.append(
-      el(
-        'div',
-        {
-          className:
-            'mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300',
-        },
-        'This project has Google Maps Platform APIs enabled, but no API keys were found. Create one in the Google Cloud Console.'
-      )
-    );
-  } else {
-    card.append(
-      el(
-        'div',
-        { className: 'mt-6' },
-        el(
-          'div',
-          { className: 'flex flex-wrap items-center justify-between gap-2' },
-          el(
-            'p',
-            {
-              className:
-                'text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400',
-            },
-            `API Key — ${primaryKey.displayName}`
-          ),
-          el(
-            'span',
-            {
-              className: `rounded-full px-2.5 py-0.5 text-xs font-medium ${restrictionBadgeClasses(primaryKey.restrictionType)}`,
-            },
-            formatRestrictionLabel(primaryKey.restrictionType)
-          )
-        ),
-        el(
-          'div',
-          {
-            className:
-              'mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950',
-          },
-          el(
-            'code',
-            {
-              id: 'key',
-              className:
-                'min-w-0 flex-1 break-all font-mono text-sm text-slate-900 dark:text-slate-100',
-            },
-            keyStringError
-              ? keyStringError
-              : (selectedKeyString ?? 'Loading key string…')
-          ),
-          selectedKeyString ? renderCopyButton(selectedKeyString) : null
-        )
-      ),
-      el(
-        'div',
-        { className: 'mt-5' },
-        el(
-          'p',
-          {
-            className:
-              'mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400',
-          },
-          'Allowed applications / referrers'
-        ),
-        renderRestrictionList(primaryKey)
-      )
-    );
-  }
-
-  card.append(
-    el(
-      'div',
-      { className: 'mt-5' },
-      el(
-        'p',
-        {
-          className:
-            'mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400',
-        },
-        'Enabled Maps Platform APIs'
-      ),
-      el(
-        'div',
-        { className: 'flex flex-wrap gap-1.5' },
-        ...project.enabledMapsApis.map((api) =>
-          el(
-            'span',
-            {
-              title: api,
-              className:
-                'rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800 dark:bg-blue-950/60 dark:text-blue-200',
-            },
-            getMapsApiLabel(api)
-          )
-        )
-      )
-    )
-  );
-
-  wrapper.append(card);
 
   if (scan.projects.length > 1) {
     const otherCount = scan.projects.length - 1;
-    wrapper.append(
+    mainEl.append(
       el(
-        'p',
-        { className: 'text-center text-sm text-slate-600 dark:text-slate-400' },
-        `Found ${otherCount} other project${otherCount === 1 ? '' : 's'} with Maps APIs enabled. `,
+        'div',
+        { id: 'alternatives', className: 'mt-4 md:text-lg' },
+        `You have ${otherCount} other project${otherCount === 1 ? '' : 's'} with Maps APIs enabled, `,
         el(
           'a',
           {
             href: 'https://github.com/bamnet/mapsapi.dev/issues/1',
             target: '_blank',
-            className:
-              'text-blue-600 underline underline-offset-2 hover:text-blue-700 dark:text-blue-400',
+            className: 'underline',
           },
-          'Track project switching'
-        ),
-        '.'
+          'switch projects.'
+        )
       )
     );
   }
 
   const warnings = renderScanWarnings(scan);
   if (warnings) {
-    wrapper.append(warnings);
+    mainEl.append(warnings);
   }
-
-  return wrapper;
 }
 
 function render(): void {
@@ -570,30 +331,103 @@ function render(): void {
     currentState.status === 'signing-in';
 
   clearElement(mainEl);
+  clearElement(statusBannerEl);
 
   switch (currentState.status) {
     case 'missing-config':
-      mainEl.append(renderMissingConfig());
+      renderHeroPlaceholder();
+      statusBannerEl.append(
+        renderBanner([
+          'Set ',
+          el(
+            'code',
+            { className: 'font-mono font-semibold' },
+            'VITE_GOOGLE_CLIENT_ID'
+          ),
+          ' in ',
+          el('code', { className: 'font-mono font-semibold' }, '.env.local'),
+          ' to enable sign-in.',
+        ])
+      );
       break;
     case 'signed-out':
-      mainEl.append(renderSignedOut());
+      renderHeroPlaceholder();
+      statusBannerEl.append(
+        renderBanner([
+          'Please sign in to see a real API key from your account.',
+          document.createElement('br'),
+          "When you sign in, we'll search your Cloud Platform account to find the best API Key for use with ",
+          el(
+            'a',
+            {
+              href: 'https://developers.google.com/maps/documentation/',
+              target: '_blank',
+              className: 'underline',
+            },
+            'Maps APIs'
+          ),
+          '.',
+        ])
+      );
       break;
     case 'signing-in':
-      mainEl.append(renderLoading('Waiting for Google sign-in…'));
+      mainEl.append(
+        el('div', undefined, 'Your Maps API Key is:'),
+        renderKeyBox('...'),
+        el(
+          'p',
+          {
+            role: 'status',
+            'aria-live': 'polite',
+            className:
+              'mt-2 text-center text-gray-500 dark:text-gray-400 md:text-lg',
+          },
+          'Waiting for Google sign-in…'
+        )
+      );
       break;
     case 'scanning':
-      mainEl.append(renderLoading(formatProgressText(currentState.progress)));
+      mainEl.append(
+        el('div', undefined, 'Your Maps API Key is:'),
+        renderKeyBox('...'),
+        el(
+          'p',
+          {
+            role: 'status',
+            'aria-live': 'polite',
+            className:
+              'mt-2 text-center text-gray-500 dark:text-gray-400 md:text-lg',
+          },
+          formatProgressText(currentState.progress)
+        )
+      );
       break;
     case 'error':
-      mainEl.append(renderError(currentState.message, currentState.retryable));
+      if (authClient.isSignedIn()) {
+        mainEl.append(
+          el('div', undefined, 'Your Maps API Key is:'),
+          renderKeyBox('...')
+        );
+      } else {
+        renderHeroPlaceholder();
+      }
+      statusBannerEl.append(
+        el(
+          'div',
+          {
+            role: 'alert',
+            className:
+              'mt-8 border border-red-100 bg-red-50 p-2 text-center dark:border-red-900/50 dark:bg-red-950/30 md:text-lg',
+          },
+          currentState.message
+        )
+      );
       break;
     case 'loaded':
-      mainEl.append(
-        renderLoaded(
-          currentState.scan,
-          currentState.selectedKeyString,
-          currentState.keyStringError
-        )
+      renderLoaded(
+        currentState.scan,
+        currentState.selectedKeyString,
+        currentState.keyStringError
       );
       break;
   }
@@ -625,7 +459,6 @@ async function handleSignIn(): Promise<void> {
     setState({
       status: 'error',
       message: error instanceof Error ? error.message : String(error),
-      retryable: true,
     });
     return;
   }
@@ -687,7 +520,7 @@ async function runScan(): Promise<void> {
         setState({
           status: 'loaded',
           scan,
-          selectedKeyString: keyString || '(empty key string)',
+          selectedKeyString: keyString || '...',
           keyStringError: null,
         });
       } catch (error) {
@@ -699,7 +532,6 @@ async function runScan(): Promise<void> {
           setState({
             status: 'error',
             message: 'Your Google session expired. Please sign in again.',
-            retryable: true,
           });
           return;
         }
@@ -722,14 +554,12 @@ async function runScan(): Promise<void> {
       setState({
         status: 'error',
         message: 'Your Google session expired. Please sign in again.',
-        retryable: true,
       });
       return;
     }
     setState({
       status: 'error',
       message: error instanceof Error ? error.message : String(error),
-      retryable: true,
     });
   } finally {
     if (activeScanController === controller) {
