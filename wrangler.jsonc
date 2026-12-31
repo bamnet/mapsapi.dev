@@ -1,6 +1,14 @@
 {
   "name": "mapsapi-dev",
   "compatibility_date": "2026-12-31",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "mapsapi.dev",
+      "custom_domain": true,
+    },
+  ],
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash",

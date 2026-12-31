@@ -99,17 +99,25 @@ function setState(next: AppState): void {
   render();
 }
 
-function renderKeyBox(keyText: string, copyValue?: string | null): HTMLElement {
+function renderKeyBox(
+  keyText: string,
+  options: { copyValue?: string | null; isError?: boolean } = {}
+): HTMLElement {
+  const codeClass = options.isError
+    ? 'break-words text-sm md:text-base'
+    : 'whitespace-nowrap text-xs sm:text-lg md:text-2xl lg:text-3xl';
+
   const box = el(
     'div',
     {
       className:
-        'mt-4 flex items-center justify-center gap-2 rounded-md border border-gray-300 p-2 dark:border-gray-700',
+        'mt-4 flex items-center justify-center gap-2 overflow-x-auto rounded-md border border-gray-300 p-2 dark:border-gray-700',
     },
-    el('code', { id: 'key', className: 'break-all' }, keyText)
+    el('code', { id: 'key', className: codeClass }, keyText)
   );
 
-  if (copyValue) {
+  if (options.copyValue) {
+    const copyValue = options.copyValue;
     const copyButton = el(
       'button',
       {
@@ -289,7 +297,10 @@ function renderLoaded(
     ? keyStringError
     : (selectedKeyString ?? 'Loading…');
   mainEl.append(
-    renderKeyBox(keyDisplay, selectedKeyString),
+    renderKeyBox(keyDisplay, {
+      copyValue: selectedKeyString,
+      isError: Boolean(keyStringError),
+    }),
     renderAuthDetails(primaryKey.restrictions, project.name)
   );
 
