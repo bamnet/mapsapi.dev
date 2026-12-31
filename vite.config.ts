@@ -131,7 +131,10 @@ function sriAndBuildManifest(commitSha: string): Plugin {
           fullPath,
           relPath: relative(outDir, fullPath).replace(/\\/g, '/'),
         }))
-        .filter(({ relPath }) => relPath !== 'build-manifest.json')
+        .filter(
+          ({ relPath }) =>
+            relPath !== 'build-manifest.json' && relPath !== '_headers'
+        )
         .sort((a, b) => a.relPath.localeCompare(b.relPath));
 
       for (const { fullPath, relPath } of sortedPaths) {
@@ -152,11 +155,27 @@ function sriAndBuildManifest(commitSha: string): Plugin {
   };
 }
 
+function privacyCleanUrl(): Plugin {
+  return {
+    name: 'mapsapi-privacy-clean-url',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url === '/privacy' || req.url === '/privacy/') {
+          req.url = '/privacy.html';
+        }
+        next();
+      });
+    },
+  };
+}
+
 const commitSha = resolveCommitSha();
 
 export default defineConfig({
   plugins: [
     tailwindcss(),
+    privacyCleanUrl(),
     injectProductionCsp(),
     sriAndBuildManifest(commitSha),
   ],

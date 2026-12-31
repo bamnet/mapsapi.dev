@@ -10,7 +10,7 @@
     "url": "https://github.com/bamnet/mapsapi.dev.git"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "dev": "vite",
@@ -28,7 +28,7 @@
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/google.accounts": "^0.0.18",
-    "@types/node": "^22.0.0",
+    "@types/node": "^24.0.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.1",
