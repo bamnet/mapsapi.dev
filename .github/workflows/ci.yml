@@ -29,11 +29,14 @@ jobs:
       - name: Run checks
         run: npm run check
 
-  attest:
-    name: Build & Attest Provenance
+  deploy:
+    name: Build, Attest & Deploy
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-main
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
@@ -60,3 +63,9 @@ jobs:
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: 'dist/**/*'
+
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

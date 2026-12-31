@@ -1,0 +1,8 @@
+{
+  "name": "mapsapi-dev",
+  "compatibility_date": "2026-12-31",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+  },
+}
