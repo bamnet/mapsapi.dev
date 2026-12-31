@@ -1,5 +1,17 @@
 @import 'tailwindcss';
 
+:root {
+  color-scheme: light dark;
+}
+
 #key {
   user-select: all;
+}
+
+.inline-project-select {
+  appearance: auto;
+  background: transparent;
+  border-radius: 0;
+  field-sizing: content;
+  max-width: 100%;
 }

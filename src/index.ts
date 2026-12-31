@@ -10,6 +10,7 @@ import {
   type ScanResult,
 } from './cloud';
 import { clearElement, el } from './dom';
+import { createProjectControl } from './project-select';
 
 const PLACEHOLDER_KEY = 'AIzaSyExampleKey00000000000000000000000';
 const PLACEHOLDER_SITE = 'http://localhost:8080/*';
@@ -30,6 +31,7 @@ type AppState =
   | {
       status: 'loaded';
       scan: ScanResult;
+      selectedProjectNumber: string;
       selectedKeyString: string | null;
       keyStringError: string | null;
     };
@@ -38,6 +40,8 @@ let currentState: AppState = CLIENT_ID
   ? { status: 'signed-out' }
   : { status: 'missing-config' };
 let activeScanController: AbortController | null = null;
+let activeKeyController: AbortController | null = null;
+const keyStringCache = new Map<string, string>();
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -177,8 +181,21 @@ function renderSiteNode(sites: readonly string[]): HTMLElement {
 
 function renderAuthDetails(
   sites: readonly string[],
-  projectName: string
+  projectNode: string | HTMLElement
 ): HTMLElement {
+  const projectElement =
+    typeof projectNode === 'string'
+      ? el(
+          'span',
+          {
+            id: 'projects',
+            className:
+              'mt-0 border-0 border-b-2 border-gray-200 px-0.5 dark:border-gray-700 md:text-lg',
+          },
+          projectNode
+        )
+      : projectNode;
+
   return el(
     'div',
     { className: 'mt-2 text-center md:text-lg' },
@@ -193,16 +210,46 @@ function renderAuthDetails(
         'div',
         { className: 'inline-block align-top' },
         'and comes from project ',
-        el(
-          'span',
-          {
-            id: 'projects',
-            className:
-              'mt-0 border-0 border-b-2 border-gray-200 px-0.5 dark:border-gray-700 md:text-lg',
-          },
-          projectName
-        ),
+        projectElement,
         '.'
+      )
+    )
+  );
+}
+
+function renderEmptyProjectKeys(
+  project: CloudProject,
+  projectControl: HTMLElement
+): HTMLElement {
+  const consoleCredentialsUrl = `https://console.cloud.google.com/apis/credentials?project=${encodeURIComponent(project.projectId)}`;
+  return el(
+    'div',
+    { className: 'mt-2 text-center md:text-lg' },
+    el(
+      'div',
+      undefined,
+      'This project has Maps APIs enabled, but no API keys yet. Create one in ',
+      el(
+        'a',
+        {
+          href: consoleCredentialsUrl,
+          target: '_blank',
+          className: 'underline',
+        },
+        'Cloud Console'
+      ),
+      '.'
+    ),
+    el(
+      'div',
+      {
+        className: 'mt-2 text-sm text-gray-500 dark:text-gray-400 md:text-base',
+      },
+      'Project: ',
+      el(
+        'span',
+        { className: 'text-gray-900 dark:text-gray-100' },
+        projectControl
       )
     )
   );
@@ -276,15 +323,13 @@ function renderHeroPlaceholder(): void {
 
 function renderLoaded(
   scan: ScanResult,
+  selectedProjectNumber: string,
   selectedKeyString: string | null,
   keyStringError: string | null
 ): void {
-  const project: CloudProject | undefined = scan.projects[0];
-  const primaryKey: ApiKeyInfo | undefined = project?.keys[0];
-
   mainEl.append(el('div', undefined, 'Your Maps API Key is:'));
 
-  if (!project || !primaryKey) {
+  if (scan.projects.length === 0) {
     mainEl.append(renderKeyBox('...'), renderNoProjects());
     const warnings = renderScanWarnings(scan);
     if (warnings) {
@@ -293,33 +338,55 @@ function renderLoaded(
     return;
   }
 
-  const keyDisplay = keyStringError
-    ? keyStringError
-    : (selectedKeyString ?? 'Loading…');
-  mainEl.append(
-    renderKeyBox(keyDisplay, {
-      copyValue: selectedKeyString,
-      isError: Boolean(keyStringError),
-    }),
-    renderAuthDetails(primaryKey.restrictions, project.name)
+  const project: CloudProject =
+    scan.projects.find((p) => p.number === selectedProjectNumber) ??
+    scan.projects[0]!;
+  const primaryKey: ApiKeyInfo | undefined = project.keys[0];
+
+  if (scan.projects.length === 1 && !primaryKey) {
+    mainEl.append(renderKeyBox('...'), renderNoProjects());
+    const warnings = renderScanWarnings(scan);
+    if (warnings) {
+      mainEl.append(warnings);
+    }
+    return;
+  }
+
+  const projectControl = createProjectControl(
+    scan.projects,
+    project.number,
+    (projectNumber) => {
+      void selectProject(projectNumber);
+    }
   );
 
+  if (!primaryKey) {
+    mainEl.append(
+      renderKeyBox('...'),
+      renderEmptyProjectKeys(project, projectControl)
+    );
+  } else {
+    const keyDisplay = keyStringError
+      ? keyStringError
+      : (selectedKeyString ?? 'Loading…');
+    mainEl.append(
+      renderKeyBox(keyDisplay, {
+        copyValue: selectedKeyString,
+        isError: Boolean(keyStringError),
+      }),
+      renderAuthDetails(primaryKey.restrictions, projectControl)
+    );
+  }
+
   if (scan.projects.length > 1) {
-    const otherCount = scan.projects.length - 1;
     mainEl.append(
       el(
         'div',
-        { id: 'alternatives', className: 'mt-4 md:text-lg' },
-        `You have ${otherCount} other project${otherCount === 1 ? '' : 's'} with Maps APIs enabled, `,
-        el(
-          'a',
-          {
-            href: 'https://github.com/bamnet/mapsapi.dev/issues/1',
-            target: '_blank',
-            className: 'underline',
-          },
-          'switch projects.'
-        )
+        {
+          id: 'alternatives',
+          className: 'mt-4 text-sm text-gray-500 dark:text-gray-400',
+        },
+        `${scan.projects.length} projects with Maps APIs`
       )
     );
   }
@@ -437,6 +504,7 @@ function render(): void {
     case 'loaded':
       renderLoaded(
         currentState.scan,
+        currentState.selectedProjectNumber,
         currentState.selectedKeyString,
         currentState.keyStringError
       );
@@ -477,11 +545,139 @@ async function handleSignIn(): Promise<void> {
   await runScan();
 }
 
+function cancelPendingKeyFetch(): void {
+  activeKeyController?.abort();
+  activeKeyController = null;
+}
+
 async function handleSignOut(): Promise<void> {
   activeScanController?.abort();
   activeScanController = null;
+  cancelPendingKeyFetch();
+  keyStringCache.clear();
   await authClient.signOut();
   setState(CLIENT_ID ? { status: 'signed-out' } : { status: 'missing-config' });
+}
+
+async function loadKeyForProject(
+  scan: ScanResult,
+  projectNumber: string
+): Promise<void> {
+  cancelPendingKeyFetch();
+
+  const project = scan.projects.find((p) => p.number === projectNumber);
+  if (!project) {
+    setState({
+      status: 'loaded',
+      scan,
+      selectedProjectNumber: '',
+      selectedKeyString: null,
+      keyStringError: null,
+    });
+    return;
+  }
+
+  const primaryKey = project.keys[0];
+  if (!primaryKey) {
+    setState({
+      status: 'loaded',
+      scan,
+      selectedProjectNumber: project.number,
+      selectedKeyString: null,
+      keyStringError: null,
+    });
+    return;
+  }
+
+  const cached = keyStringCache.get(primaryKey.name);
+  if (cached !== undefined) {
+    setState({
+      status: 'loaded',
+      scan,
+      selectedProjectNumber: project.number,
+      selectedKeyString: cached,
+      keyStringError: null,
+    });
+    return;
+  }
+
+  const token = authClient.getAccessToken();
+  if (!token) {
+    await handleSignOut();
+    setState({
+      status: 'error',
+      message: 'Your Google session expired. Please sign in again.',
+    });
+    return;
+  }
+
+  const controller = new AbortController();
+  activeKeyController = controller;
+
+  setState({
+    status: 'loaded',
+    scan,
+    selectedProjectNumber: project.number,
+    selectedKeyString: null,
+    keyStringError: null,
+  });
+
+  const client = new CloudClient(token, { signal: controller.signal });
+
+  try {
+    const keyString = (await client.getKeyString(primaryKey.name)) || '...';
+    if (
+      controller.signal.aborted ||
+      currentState.status !== 'loaded' ||
+      currentState.selectedProjectNumber !== project.number
+    ) {
+      return;
+    }
+    keyStringCache.set(primaryKey.name, keyString);
+    setState({
+      status: 'loaded',
+      scan,
+      selectedProjectNumber: project.number,
+      selectedKeyString: keyString,
+      keyStringError: null,
+    });
+  } catch (error) {
+    if (
+      controller.signal.aborted ||
+      currentState.status !== 'loaded' ||
+      currentState.selectedProjectNumber !== project.number
+    ) {
+      return;
+    }
+    if (error instanceof CloudApiError && error.status === 401) {
+      await handleSignOut();
+      setState({
+        status: 'error',
+        message: 'Your Google session expired. Please sign in again.',
+      });
+      return;
+    }
+    const message =
+      error instanceof Error ? error.message : 'Unable to load key string.';
+    setState({
+      status: 'loaded',
+      scan,
+      selectedProjectNumber: project.number,
+      selectedKeyString: null,
+      keyStringError: `Could not retrieve key string: ${message}`,
+    });
+  } finally {
+    if (activeKeyController === controller) {
+      activeKeyController = null;
+    }
+  }
+}
+
+async function selectProject(projectNumber: string): Promise<void> {
+  if (currentState.status !== 'loaded') {
+    return;
+  }
+  await loadKeyForProject(currentState.scan, projectNumber);
 }
 
 async function runScan(): Promise<void> {
@@ -492,6 +688,8 @@ async function runScan(): Promise<void> {
   }
 
   activeScanController?.abort();
+  cancelPendingKeyFetch();
+  keyStringCache.clear();
   const controller = new AbortController();
   activeScanController = controller;
 
@@ -514,48 +712,8 @@ async function runScan(): Promise<void> {
       return;
     }
 
-    const firstKey = scan.projects[0]?.keys[0];
-    setState({
-      status: 'loaded',
-      scan,
-      selectedKeyString: null,
-      keyStringError: null,
-    });
-
-    if (firstKey) {
-      try {
-        const keyString = await client.getKeyString(firstKey.name);
-        if (controller.signal.aborted) {
-          return;
-        }
-        setState({
-          status: 'loaded',
-          scan,
-          selectedKeyString: keyString || '...',
-          keyStringError: null,
-        });
-      } catch (error) {
-        if (controller.signal.aborted) {
-          return;
-        }
-        if (error instanceof CloudApiError && error.status === 401) {
-          await handleSignOut();
-          setState({
-            status: 'error',
-            message: 'Your Google session expired. Please sign in again.',
-          });
-          return;
-        }
-        const message =
-          error instanceof Error ? error.message : 'Unable to load key string.';
-        setState({
-          status: 'loaded',
-          scan,
-          selectedKeyString: null,
-          keyStringError: `Could not retrieve key string: ${message}`,
-        });
-      }
-    }
+    const firstProjectNumber = scan.projects[0]?.number ?? '';
+    await loadKeyForProject(scan, firstProjectNumber);
   } catch (error) {
     if (controller.signal.aborted) {
       return;
