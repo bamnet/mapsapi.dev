@@ -239,7 +239,7 @@ describe('CloudClient', () => {
     const progress: ScanProgress[] = [];
     const fetchFn = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
-      if (url.includes('cloudresourcemanager.googleapis.com')) {
+      if (new URL(url).hostname === 'cloudresourcemanager.googleapis.com') {
         return jsonResponse({
           projects: [
             {
@@ -337,7 +337,7 @@ describe('CloudClient', () => {
   it('rethrows immediately on HTTP 401 during scan', async () => {
     const fetchFn = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
-      if (url.includes('cloudresourcemanager.googleapis.com')) {
+      if (new URL(url).hostname === 'cloudresourcemanager.googleapis.com') {
         return jsonResponse({
           projects: [
             { name: 'projects/1', projectId: 'one', displayName: 'One' },
