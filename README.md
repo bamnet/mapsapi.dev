@@ -64,4 +64,18 @@ Because web apps execute code delivered by the server at load time (trust-on-fir
 
 ## Deployment
 
-The built `dist/` folder is pure static output and includes `public/_headers` (supported out of the box by **Netlify** and **Cloudflare Pages**). Configure `VITE_GOOGLE_CLIENT_ID` in your hosting provider's build environment (and as a GitHub Actions repository variable for build provenance attestation).
+Pushes to `main` build `dist/`, sign Sigstore build provenance via `actions/attest-build-provenance`, and deploy that exact attested `dist/` bundle to **Cloudflare Workers Static Assets** (`mapsapi-dev`, configured in [`wrangler.jsonc`](wrangler.jsonc) with no Worker script).
+
+### Required GitHub Actions Configuration
+
+- **Secrets**:
+  - `CLOUDFLARE_API_TOKEN` (Account API token with Workers Scripts Edit, Account Settings Read, Zone Workers Routes Edit, User Details/Memberships Read)
+  - `CLOUDFLARE_ACCOUNT_ID`
+- **Variables**:
+  - `VITE_GOOGLE_CLIENT_ID`
+
+### Custom Domain
+
+After the first deploy completes, attach `mapsapi.dev` under **Cloudflare Dashboard → Workers & Pages → `mapsapi-dev` → Settings → Domains & Routes**.
+
+The built `dist/` folder also remains portable static output compatible with Netlify or Cloudflare Pages (including `public/_headers`).
